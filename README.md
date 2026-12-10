@@ -47,7 +47,7 @@ returns `204`, and other methods return `405`.
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.12 or newer
 - A Cloudflare account with Wrangler authentication
 - A public Forgejo instance whose REST API allows anonymous access
 - A Forgejo version that supports a custom `DEFAULT_ACTIONS_URL`
