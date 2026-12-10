@@ -43,7 +43,7 @@ https://forgejo.example.com/actions/checkout
 
 ## 环境要求
 
-- Node.js 22 或更高版本
+- Node.js 22.12 或更高版本
 - 已完成 Wrangler 认证的 Cloudflare 账户
 - REST API 允许匿名访问的公开 Forgejo 实例
 - 支持自定义 `DEFAULT_ACTIONS_URL` 的 Forgejo 版本

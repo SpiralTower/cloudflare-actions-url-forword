@@ -3,36 +3,62 @@ import { Miniflare } from 'miniflare'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { BASE_ENV, FALLBACK_BASE_URL, FORGEJO_BASE_URL } from './fixtures.js'
 
 const workers = []
 const tempDirectories = []
-const workerScript = await readFile(
-  new URL('../index.js', import.meta.url),
-  'utf8',
-)
+const rootPath = fileURLToPath(new URL('..', import.meta.url))
+const workerScript = await readFile(join(rootPath, 'index.js'), 'utf8')
 
-async function createRuntime({ outboundService, kvPersist } = {}) {
-  if (!kvPersist) {
-    kvPersist = await mkdtemp(join(tmpdir(), 'actions-url-worker-'))
-    tempDirectories.push(kvPersist)
+async function createRuntime({ outboundService, persistencePath } = {}) {
+  if (!persistencePath) {
+    persistencePath = await mkdtemp(join(tmpdir(), 'actions-url-worker-'))
+    tempDirectories.push(persistencePath)
   }
   const mf = new Miniflare({
-    modules: true,
-    script: workerScript,
-    scriptName: 'index.js',
-    modulesRoot: '.',
-    compatibilityDate: '2026-07-30',
-    bindings: {
-      FORGEJO_BASE_URL: BASE_ENV.FORGEJO_BASE_URL,
-      FALLBACK_BASE_URL: BASE_ENV.FALLBACK_BASE_URL,
-    },
-    kvNamespaces: {
-      ACTIONS_CACHE: 'actions-cache',
-    },
-    kvPersist,
-    outboundService,
+    resourcePersistencePath: persistencePath,
+    workers: [
+      {
+        config: {
+          name: 'actions-url-worker',
+          compatibilityDate: '2026-07-30',
+          manifest: {
+            mainModule: 'index.js',
+            modulesRoot: rootPath,
+            modules: {
+              'index.js': {
+                type: 'esm',
+                contents: workerScript,
+              },
+            },
+          },
+          env: {
+            FORGEJO_BASE_URL: {
+              type: 'text',
+              value: BASE_ENV.FORGEJO_BASE_URL,
+            },
+            FALLBACK_BASE_URL: {
+              type: 'text',
+              value: BASE_ENV.FALLBACK_BASE_URL,
+            },
+            ACTIONS_CACHE: {
+              type: 'kv',
+              id: 'actions-cache',
+            },
+          },
+          exports: {},
+        },
+        dev: {
+          rootPath,
+          outboundService: {
+            type: 'fetcher',
+            handler: outboundService,
+          },
+        },
+      },
+    ],
   })
   workers.push(mf)
   return mf
@@ -119,7 +145,7 @@ describe('Actions Worker in Miniflare', () => {
     tempDirectories.push(firstPersist)
     const firstRuntime = await createRuntime({
       outboundService,
-      kvPersist: firstPersist,
+      persistencePath: firstPersist,
     })
 
     await firstRuntime.dispatchFetch(
@@ -136,7 +162,7 @@ describe('Actions Worker in Miniflare', () => {
 
     const secondRuntime = await createRuntime({
       outboundService,
-      kvPersist: firstPersist,
+      persistencePath: firstPersist,
     })
     const response = await secondRuntime.dispatchFetch(
       'https://worker.example.com/actions/checkout',
